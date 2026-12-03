@@ -1,0 +1,53 @@
+name: Reset demo
+
+# Every night, wipe the public demo café and hotel and load them fresh, so each visitor starts
+# from the same clean, up-to-date sample data. Real businesses are never touched.
+# Uses the same two repository secrets as "Set up database". Without them it does nothing.
+on:
+  schedule:
+    - cron: "37 21 * * *" # 00:37 in Addis Ababa
+  workflow_dispatch:
+
+concurrency: demo-reset
+
+jobs:
+  reset:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_ADMIN_URL: ${{ secrets.DATABASE_ADMIN_URL }}
+      APP_DB_PASSWORD: ${{ secrets.APP_DB_PASSWORD }}
+    steps:
+      - name: Check secrets
+        id: secrets
+        run: |
+          if [ -z "$DATABASE_ADMIN_URL" ] || [ -z "$APP_DB_PASSWORD" ]; then
+            echo "::notice::No database secrets yet, so there is no demo to reset."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.ready == 'true'
+      - uses: pnpm/action-setup@v4
+        if: steps.secrets.outputs.ready == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+      - if: steps.secrets.outputs.ready == 'true'
+        run: pnpm install --frozen-lockfile
+      - name: Remove yesterday's demo
+        if: steps.secrets.outputs.ready == 'true'
+        run: pnpm db:demo-reset
+      - name: Load a fresh demo
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          DATABASE_URL=$(node -e '
+            const u = new URL(process.env.DATABASE_ADMIN_URL);
+            u.username = u.username.replace(/^postgres/, "tapserve_app");
+            u.password = encodeURIComponent(process.env.APP_DB_PASSWORD);
+            console.log(u.toString());
+          ')
+          echo "::add-mask::$DATABASE_URL"
+          DATABASE_URL="$DATABASE_URL" pnpm db:seed

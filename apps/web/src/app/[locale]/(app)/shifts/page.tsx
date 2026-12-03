@@ -14,11 +14,12 @@ export default async function ShiftsPage({ params, searchParams }: { params: Loc
   const { locale, t } = await resolveLocale(params);
   const search = await searchParams;
   const { actor, branchId } = await appContext(locale, "shift.manage");
-  const shift = await currentShift(db(), actor, branchId);
-  const summary = shift ? await shiftSummary(db(), actor, shift.id) : null;
   const closedId = param(search.closed);
-  const closed = closedId ? await shiftSummary(db(), actor, closedId) : null;
-  const history = await listShifts(db(), actor, branchId, 15);
+  const [[shift, summary], closed, history] = await Promise.all([
+    currentShift(db(), actor, branchId).then(async (s) => [s, s ? await shiftSummary(db(), actor, s.id) : null] as const),
+    closedId ? shiftSummary(db(), actor, closedId) : null,
+    listShifts(db(), actor, branchId, 15),
+  ]);
   const dt = new Intl.DateTimeFormat(locale === "am" ? "am-ET" : "en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Addis_Ababa" });
   const s = t.shift;
   const varianceLabel = (v: number) => (v === 0 ? s.balanced : v < 0 ? s.short : s.over);

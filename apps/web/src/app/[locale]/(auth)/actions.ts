@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import {
   AuthError,
+  DEMO_EMAIL,
+  DEMO_PASSWORD,
   deleteSession,
   loginWithEmail,
   requestPhoneOtp,
@@ -14,6 +16,7 @@ import { isLocale, type Locale } from "@tapserve/i18n";
 import { db } from "@/server/db";
 import { sessionToken, startSession } from "@/server/session";
 import { smsProvider } from "@/server/sms";
+import { demoEnabled } from "@/server/demo";
 import { cookies } from "next/headers";
 
 function localeOf(form: FormData): Locale {
@@ -48,6 +51,20 @@ export async function loginWithEmailAction(form: FormData) {
     error = errorCode(err);
   }
   redirect(error ? `/${locale}/login?method=email&error=${error}` : `/${locale}/dashboard`);
+}
+
+/** Signs in to the shared demo account. Only works where DEMO_MODE=on (the public demo site). */
+export async function demoLoginAction(form: FormData) {
+  const locale = localeOf(form);
+  if (!demoEnabled()) redirect(`/${locale}/login`);
+  let error: string | null = null;
+  try {
+    const user = await loginWithEmail(db(), DEMO_EMAIL, DEMO_PASSWORD);
+    await startSession(user.id);
+  } catch (err) {
+    error = errorCode(err);
+  }
+  redirect(error ? `/${locale}/login?error=${error}` : `/${locale}/dashboard`);
 }
 
 export async function signUpWithEmailAction(form: FormData) {

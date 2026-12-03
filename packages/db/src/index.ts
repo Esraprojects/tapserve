@@ -7,3 +7,4 @@ export * from "./tenants";
 export * from "./restaurant";
 export * from "./pins";
 export * from "./hotel";
+export * from "./demo";

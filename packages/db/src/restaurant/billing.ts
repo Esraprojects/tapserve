@@ -251,3 +251,48 @@ async function loadReceipt(tx: Tx, billId: string): Promise<Receipt | null> {
     };
   }
 }
+
+export interface OfflinePayment {
+  methodCode: string;
+  reference?: string;
+  /** The total the cashier's screen showed when the customer paid. */
+  expectedTotalSantim: number;
+  /** Set when the cashier has seen a price change and charges the server's total instead. */
+  acceptServerTotal?: boolean;
+}
+
+/**
+ * Settles a counter sale that was paid while the device was offline, once it reaches the server.
+ * Safe to repeat: a bill that is already paid is left alone, and the bill row lock means two devices
+ * sending the same sale at once still pay it only once. If prices changed since the device last
+ * loaded the menu, nothing is charged and "price_changed" asks the cashier to decide.
+ */
+export async function settleOfflineSale(sql: Sql, actor: Actor, orderId: string, payment: OfflinePayment): Promise<BillView> {
+  requirePermission(actor, "payment.record");
+  const bills = await listBills(sql, actor, orderId);
+  const bill = bills.find((b) => b.status === "open") ?? bills.find((b) => b.status === "paid");
+  if (!bill) throw new DomainError("not_found");
+  if (bill.status === "paid") return bill;
+  if (bill.total_santim !== payment.expectedTotalSantim && !payment.acceptServerTotal) throw new DomainError("price_changed");
+  try {
+    return await recordPayments(sql, actor, bill.id, [
+      { methodCode: payment.methodCode, amountSantim: bill.total_santim - bill.paid_santim, reference: payment.reference },
+    ]);
+  } catch (err) {
+    // Another send of the same sale won the race and paid it first.
+    if (err instanceof DomainError && (err.code === "bill_not_open" || err.code === "overpayment")) {
+      const [now] = (await listBills(sql, actor, orderId)).filter((b) => b.id === bill.id);
+      if (now?.status === "paid") return now;
+    }
+    throw err;
+  }
+}
+
+/** Bills a whole counter order. Safe to repeat: a re-sent order already has its bill, or is paid and closed. */
+export async function billCounterOrder(sql: Sql, actor: Actor, orderId: string): Promise<void> {
+  try {
+    await createBill(sql, actor, orderId);
+  } catch (err) {
+    if (!(err instanceof DomainError && (err.code === "nothing_to_bill" || err.code === "order_closed"))) throw err;
+  }
+}

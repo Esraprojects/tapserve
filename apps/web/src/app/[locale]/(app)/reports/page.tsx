@@ -17,10 +17,12 @@ export default async function ReportsPage({ params, searchParams }: { params: Lo
   const search = await searchParams;
   const { actor, branches, can, access } = await appContext(locale, "reports.view");
   const { from, to, branchId } = reportRange(search, branches);
-  const report = await salesReport(db(), actor, { from, to }, branchId);
-  const profit = can("reports.profit.view") ? await profitReport(db(), actor, { from, to }, branchId) : null;
-  const rooms = hasRooms(access.businessType) ? await roomReport(db(), actor, { from, to }, branchId) : null;
-  const audit = can("audit.view") ? await auditTrail(db(), actor, { from, to }, 100) : [];
+  const [report, profit, rooms, audit] = await Promise.all([
+    salesReport(db(), actor, { from, to }, branchId),
+    can("reports.profit.view") ? profitReport(db(), actor, { from, to }, branchId) : null,
+    hasRooms(access.businessType) ? roomReport(db(), actor, { from, to }, branchId) : null,
+    can("audit.view") ? auditTrail(db(), actor, { from, to }, 100) : [],
+  ]);
   const fmt = (v: number) => money(locale, v);
   const r = t.reports;
   const query = new URLSearchParams({ from, to, ...(branchId ? { branch: branchId } : {}) }).toString();

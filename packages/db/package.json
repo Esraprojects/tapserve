@@ -8,7 +8,8 @@
   "scripts": {
     "typecheck": "tsc -p .",
     "migrate": "tsx src/migrate-cli.ts",
-    "seed": "tsx src/seed.ts"
+    "seed": "tsx src/seed.ts",
+    "demo-reset": "tsx src/demo-reset-cli.ts"
   },
   "dependencies": {
     "@tapserve/core": "workspace:*",

@@ -8,7 +8,8 @@
     "typecheck": "pnpm -r typecheck",
     "test": "vitest run",
     "db:migrate": "pnpm --filter @tapserve/db migrate",
-    "db:seed": "pnpm --filter @tapserve/db seed"
+    "db:seed": "pnpm --filter @tapserve/db seed",
+    "db:demo-reset": "pnpm --filter @tapserve/db demo-reset"
   },
   "devDependencies": {
     "@tapserve/db": "workspace:*",

@@ -32,7 +32,16 @@ The migrations create the `tapserve_app` role, and remove Supabase's Data API ac
      from `postgres.<ref>` to `tapserve_app.<ref>` and the password replaced by `APP_DB_PASSWORD`.
    - `SMS_PROVIDER` = `console` until an SMS gateway is connected (sign up with email meanwhile).
 4. In **Settings → Functions**, pick the region closest to the Supabase project's region.
+   - `DEMO_MODE` = `on` if this site is the public demo for customers. It adds a **Try the demo**
+     button to the login page. Leave it out for a deployment that only real businesses use.
 5. Deploy. Each merge to `main` then deploys again on its own.
+
+## 4. Keep the demo fresh
+
+The **Reset demo** workflow runs every night (00:37 Addis Ababa time). It deletes the demo café and
+hotel, including anything visitors added, and loads them again with sales and stays dated around
+the new day. Real businesses are not touched. It uses the same two secrets as step 2; run it by
+hand from the Actions tab right before an important demo to start clean.
 
 `DATABASE_ADMIN_URL` is only for migrations and never goes into Vercel.
 
