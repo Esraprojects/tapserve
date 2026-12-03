@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { formatETB } from "@tapserve/core";
 import type { Dictionary } from "@tapserve/i18n";
 import type { Menu, MenuItem, MenuVariant } from "@tapserve/db";
@@ -57,6 +57,12 @@ export function PosScreen({ locale, t, menu, tables, initialTableId, existingOrd
   const [notice, setNotice] = useState<string | null>(null);
   /** A counter sale that could not reach the server: the cashier takes payment and it is saved as paid. */
   const [offlineSale, setOfflineSale] = useState<SubmitOrderPayload | null>(null);
+  const payTitleRef = useRef<HTMLHeadingElement>(null);
+  const salePending = offlineSale !== null;
+  useEffect(() => {
+    // When the offline payment sheet opens, take keyboard and screen-reader focus to it.
+    if (salePending) payTitleRef.current?.focus();
+  }, [salePending]);
   const [method, setMethod] = useState(paymentMethods[0]?.code ?? "");
   const [reference, setReference] = useState("");
   const [tendered, setTendered] = useState("");
@@ -236,10 +242,10 @@ export function PosScreen({ locale, t, menu, tables, initialTableId, existingOrd
         // Phones show the menu above the order, so keep the count and total in reach while tapping items.
         <a href="#pos-cart" className="fixed inset-x-3 bottom-[4.75rem] z-10 flex items-center justify-between rounded-xl bg-brand-700 px-4 py-3 text-white shadow-lg md:hidden">
           <span className="text-sm">{t.pos.itemCount.replace("{n}", String(cart.reduce((n, l) => n + l.quantity, 0)))} · <strong className="tabular-nums">{formatETB(total, locale)}</strong></span>
-          <span className="text-sm font-semibold">{t.pos.viewOrder} ↓</span>
+          <span className="text-sm font-semibold">{t.pos.viewOrder} <span aria-hidden>↓</span></span>
         </a>
       )}
-      <aside id="pos-cart" className={`flex scroll-mt-4 flex-col border-t border-stone-200 bg-white p-4 ${cart.length ? "pb-20 md:pb-4" : ""} md:w-96 md:border-l md:border-t-0 dark:border-stone-800 dark:bg-stone-900`}>
+      <aside id="pos-cart" tabIndex={-1} className={`flex scroll-mt-4 outline-none flex-col border-t border-stone-200 bg-white p-4 ${cart.length ? "pb-20 md:pb-4" : ""} md:w-96 md:border-l md:border-t-0 dark:border-stone-800 dark:bg-stone-900`}>
         <h2 className="mb-3 text-lg font-semibold">
           {existingOrder ? t.pos.addToOrder.replace("{no}", String(existingOrder.orderNo)) : t.pos.cart}
         </h2>
@@ -259,8 +265,9 @@ export function PosScreen({ locale, t, menu, tables, initialTableId, existingOrd
           <div className="mb-3 space-y-2">
             <div className="flex gap-1 rounded-xl bg-stone-100 p-1 dark:bg-stone-800" role="radiogroup" aria-label={t.pos.type}>
               {types.map((x) => (
-                <button key={x} role="radio" aria-checked={type === x} onClick={() => setType(x)}
-                  className={`flex-1 rounded-lg py-2 text-sm font-medium ${type === x ? "bg-white shadow-sm dark:bg-stone-700" : "text-stone-500"}`}>
+                <button key={x} type="button" role="radio" aria-checked={type === x} onClick={() => setType(x)}
+                  tabIndex={type === x ? 0 : -1} onKeyDown={(e) => moveInRadioGroup(e, types, type, setType)}
+                  className={`min-h-11 flex-1 rounded-lg py-2 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${type === x ? "bg-white shadow-sm dark:bg-stone-700" : "text-stone-600 dark:text-stone-300"}`}>
                   {t.pos.types[x]}
                 </button>
               ))}
@@ -285,9 +292,9 @@ export function PosScreen({ locale, t, menu, tables, initialTableId, existingOrd
                     {formatETB((line.variant.price_santim + modifierPrice(line.modifierIds)) * line.quantity, locale)}
                   </p>
                 </div>
-                <button aria-label="−" onClick={() => update(line.key, { quantity: line.quantity - 1 })} className="h-10 w-10 rounded-lg bg-stone-100 text-xl dark:bg-stone-800">−</button>
-                <span className="w-6 text-center tabular-nums">{line.quantity}</span>
-                <button aria-label="+" onClick={() => update(line.key, { quantity: line.quantity + 1 })} className="h-10 w-10 rounded-lg bg-stone-100 text-xl dark:bg-stone-800">+</button>
+                <button aria-label={t.pos.oneLess.replace("{item}", pick(locale, line.item.name_am, line.item.name_en))} onClick={() => update(line.key, { quantity: line.quantity - 1 })} className="h-11 w-11 rounded-lg bg-stone-100 text-xl dark:bg-stone-800">−</button>
+                <span className="w-6 text-center tabular-nums" aria-live="polite">{line.quantity}</span>
+                <button aria-label={t.pos.oneMore.replace("{item}", pick(locale, line.item.name_am, line.item.name_en))} onClick={() => update(line.key, { quantity: line.quantity + 1 })} className="h-11 w-11 rounded-lg bg-stone-100 text-xl dark:bg-stone-800">+</button>
               </div>
               {line.item.modifier_group_ids.map((gid) => modifierGroups.get(gid)).filter(Boolean).map((group) => (
                 <div key={group!.id} className="mt-2 flex flex-wrap gap-1">
@@ -311,19 +318,22 @@ export function PosScreen({ locale, t, menu, tables, initialTableId, existingOrd
         </ul>
 
         {error && <p role="alert" className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{error}</p>}
-        {notice && <p role="status" className="mt-3 rounded-xl bg-brand-50 px-3 py-2 text-sm text-brand-800 dark:bg-brand-700/20 dark:text-brand-100">✓ {notice}</p>}
+        {notice && <p role="status" className="mt-3 rounded-xl bg-brand-50 px-3 py-2 text-sm text-brand-800 dark:bg-brand-700/20 dark:text-brand-100"><span aria-hidden>✓ </span>{notice}</p>}
         <div className="mt-3 flex items-center justify-between text-lg font-semibold">
           <span>{t.pos.total}</span>
           <span className="tabular-nums">{formatETB(total, locale)}</span>
         </div>
         {offlineSale ? (
-          <section aria-labelledby="offline-pay" className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-950/40">
-            <h3 id="offline-pay" className="font-semibold">{t.offline.payTitle}</h3>
+          <section aria-labelledby="offline-pay" className="mt-3 scroll-mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-950/40">
+            {/* Focus moves here when the sheet opens, so keyboard and screen-reader users land on it. */}
+            <h3 id="offline-pay" ref={payTitleRef} tabIndex={-1} className="font-semibold outline-none">{t.offline.payTitle}</h3>
             <p className="mt-0.5 text-sm text-stone-600 dark:text-stone-300">{t.offline.payHint}</p>
             <div className="mt-3 grid grid-cols-2 gap-2" role="radiogroup" aria-label={t.bill.method}>
               {paymentMethods.map((m) => (
                 <button key={m.code} type="button" role="radio" aria-checked={method === m.code} onClick={() => setMethod(m.code)}
-                  className={`rounded-lg border px-3 py-2.5 text-sm font-medium ${method === m.code ? "border-brand-600 bg-white ring-2 ring-brand-600 dark:bg-stone-800" : "border-stone-300 bg-white/60 dark:border-stone-700 dark:bg-stone-900"}`}>
+                  tabIndex={method === m.code ? 0 : -1}
+                  onKeyDown={(e) => moveInRadioGroup(e, paymentMethods.map((x) => x.code), method, setMethod)}
+                  className={`min-h-11 rounded-lg border px-3 py-2.5 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${method === m.code ? "border-brand-600 bg-white ring-2 ring-brand-600 dark:bg-stone-800" : "border-stone-500 bg-white/60 dark:border-stone-500 dark:bg-stone-900"}`}>
                   {pick(locale, m.name_am, m.name_en)}
                 </button>
               ))}
@@ -331,7 +341,8 @@ export function PosScreen({ locale, t, menu, tables, initialTableId, existingOrd
             {chosen?.needsReference ? (
               <div className="mt-3">
                 <label htmlFor="offline-ref" className="label">{t.bill.reference}</label>
-                <input id="offline-ref" value={reference} onChange={(e) => setReference(e.target.value)} className="input" maxLength={100} autoComplete="off" />
+                <input id="offline-ref" value={reference} onChange={(e) => setReference(e.target.value)} className="input" maxLength={100} autoComplete="off"
+                  aria-required="true" aria-invalid={error === t.domain.reference_required || undefined} />
               </div>
             ) : chosen?.code === "cash" ? (
               <div className="mt-3 flex items-end gap-3">
@@ -340,14 +351,14 @@ export function PosScreen({ locale, t, menu, tables, initialTableId, existingOrd
                   <input id="offline-tendered" value={tendered} onChange={(e) => setTendered(e.target.value)} className="input" inputMode="decimal" />
                 </div>
                 {tenderedSantim >= total && total > 0 && (
-                  <p className="pb-3 text-sm">{t.bill.change}: <strong className="tabular-nums">{formatETB(tenderedSantim - total, locale)}</strong></p>
+                  <p className="pb-3 text-sm" aria-live="polite">{t.bill.change}: <strong className="tabular-nums">{formatETB(tenderedSantim - total, locale)}</strong></p>
                 )}
               </div>
             ) : null}
             <button type="button" onClick={() => void saveOfflineSale(true)} className="btn mt-3">{t.offline.paidSave}</button>
             <div className="mt-2 flex justify-between gap-2 text-sm">
-              <button type="button" onClick={() => void saveOfflineSale(false)} className="rounded-lg px-2 py-2 font-medium text-brand-700 underline underline-offset-2 dark:text-brand-500">{t.offline.notPaid}</button>
-              <button type="button" onClick={() => setOfflineSale(null)} className="rounded-lg px-2 py-2 text-stone-500">{t.offline.back}</button>
+              <button type="button" onClick={() => void saveOfflineSale(false)} className="min-h-11 rounded-lg px-2 py-2 font-medium text-brand-700 underline underline-offset-2 dark:text-brand-100">{t.offline.notPaid}</button>
+              <button type="button" onClick={() => setOfflineSale(null)} className="min-h-11 rounded-lg px-2 py-2 text-stone-600 dark:text-stone-300">{t.offline.back}</button>
             </div>
           </section>
         ) : (
@@ -358,4 +369,14 @@ export function PosScreen({ locale, t, menu, tables, initialTableId, existingOrd
       </aside>
     </div>
   );
+}
+
+/** Arrow keys move the choice within a radio group and focus the new option, like native radio buttons. */
+function moveInRadioGroup<T>(e: React.KeyboardEvent<HTMLElement>, values: readonly T[], current: T, choose: (v: T) => void) {
+  const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+  if (!step) return;
+  e.preventDefault();
+  const i = (values.indexOf(current) + step + values.length) % values.length;
+  choose(values[i]!);
+  (e.currentTarget.parentElement?.children[i] as HTMLElement | undefined)?.focus();
 }

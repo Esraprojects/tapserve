@@ -256,6 +256,8 @@ export const am: Dictionary = {
     guests: "እንግዶች",
     offline: "ኢንተርኔት የለም። ግንኙነቱ ሲመለስ ትዕዛዞች ይላካሉ።",
     viewOrder: "ትዕዛዙን ይመልከቱ",
+    oneLess: "አንድ {item} ቀንስ",
+    oneMore: "አንድ {item} ጨምር",
     itemCount: "{n} ዕቃዎች",
   },
   order: {

@@ -43,31 +43,31 @@ export function OutboxPanel({ locale, t, failed, onRetry, onDiscard, describe }:
             )}
             <div className="mt-2 flex flex-wrap gap-2">
               {entry.error === "table_occupied" && (
-                <button type="button" onClick={() => onRetry(entry, "append")} className="rounded-lg bg-brand-600 px-3 py-1.5 font-medium text-white">
+                <button type="button" onClick={() => onRetry(entry, "append")} className="rounded-lg bg-brand-600 min-h-11 px-3 py-1.5 font-medium text-white">
                   {t.offline.addToOpen}
                 </button>
               )}
               {repriced(entry) && (
-                <button type="button" onClick={() => onRetry(entry, "acceptTotal")} className="rounded-lg bg-brand-600 px-3 py-1.5 font-medium text-white">
+                <button type="button" onClick={() => onRetry(entry, "acceptTotal")} className="rounded-lg bg-brand-600 min-h-11 px-3 py-1.5 font-medium text-white">
                   {t.offline.chargeNewTotal.replace("{total}", formatETB(entry.serverTotalSantim!, locale))}
                 </button>
               )}
               {entry.orderId && (
-                <a href={`/${locale}/orders/${entry.orderId}`} className="rounded-lg border border-stone-300 px-3 py-1.5 dark:border-stone-600">
+                <a href={`/${locale}/orders/${entry.orderId}`} className="inline-flex items-center rounded-lg border border-stone-300 min-h-11 px-3 py-1.5 dark:border-stone-600">
                   {t.offline.openOrder}
                 </a>
               )}
               {!repriced(entry) && (
-                <button type="button" onClick={() => onRetry(entry)} className="rounded-lg border border-stone-300 px-3 py-1.5 dark:border-stone-600">
+                <button type="button" onClick={() => onRetry(entry)} className="rounded-lg border border-stone-300 min-h-11 px-3 py-1.5 dark:border-stone-600">
                   {t.offline.retry}
                 </button>
               )}
               {confirming === entry.clientUuid ? (
-                <button type="button" onClick={() => onDiscard(entry)} className="rounded-lg bg-red-600 px-3 py-1.5 text-white">
+                <button type="button" onClick={() => onDiscard(entry)} className="rounded-lg bg-red-600 min-h-11 px-3 py-1.5 text-white">
                   {entry.orderId ? t.offline.orderKept : t.offline.discardConfirm}
                 </button>
               ) : (
-                <button type="button" onClick={() => setConfirming(entry.clientUuid)} className="px-2 py-1.5 text-red-700 underline dark:text-red-300">
+                <button type="button" onClick={() => setConfirming(entry.clientUuid)} className="min-h-11 px-2 py-1.5 text-red-700 underline dark:text-red-300">
                   {t.offline.discard}
                 </button>
               )}

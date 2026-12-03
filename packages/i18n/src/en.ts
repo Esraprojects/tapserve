@@ -254,6 +254,8 @@ export const en = {
     guests: "Guests",
     offline: "You are offline. Orders will be sent when the connection returns.",
     viewOrder: "View order",
+    oneLess: "One less {item}",
+    oneMore: "One more {item}",
     itemCount: "{n} items",
   },
   order: {

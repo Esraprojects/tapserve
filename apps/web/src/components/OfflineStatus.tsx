@@ -20,7 +20,7 @@ export function OfflineStatus({ locale, t }: { locale: "am" | "en"; t: Dictionar
           {t.banner} {pending > 0 && <strong className="font-semibold">{n(t.bannerQueued)}</strong>}
         </p>
       ) : pending > 0 ? (
-        <p className="bg-brand-700 px-4 py-2 text-sm text-white">⟳ {syncing ? n(t.sendingSaved) : n(t.queued)}</p>
+        <p className="bg-brand-700 px-4 py-2 text-sm text-white"><span aria-hidden>⟳ </span>{syncing ? n(t.sendingSaved) : n(t.queued)}</p>
       ) : null}
       {failed.length > 0 && (
         <p className="bg-red-50 px-4 py-2 text-sm text-red-800 dark:bg-red-950 dark:text-red-200">
