@@ -145,6 +145,7 @@ export function PosScreen({ locale, t, menu, tables, initialTableId, existingOrd
   }
 
   const chosen = paymentMethods.find((m) => m.code === method);
+  const itemCount = cart.reduce((n, l) => n + l.quantity, 0);
   const tenderedSantim = Math.round(Number(tendered.replace(",", ".")) * 100) || 0;
 
   async function saveOfflineSale(paid: boolean) {
@@ -238,14 +239,14 @@ export function PosScreen({ locale, t, menu, tables, initialTableId, existingOrd
         </div>
       </section>
 
-      {cart.length > 0 && (
+      {cart.length > 0 && !offlineSale && (
         // Phones show the menu above the order, so keep the count and total in reach while tapping items.
         <a href="#pos-cart" className="fixed inset-x-3 bottom-[4.75rem] z-10 flex items-center justify-between rounded-xl bg-brand-700 px-4 py-3 text-white shadow-lg md:hidden">
-          <span className="text-sm">{t.pos.itemCount.replace("{n}", String(cart.reduce((n, l) => n + l.quantity, 0)))} · <strong className="tabular-nums">{formatETB(total, locale)}</strong></span>
+          <span className="text-sm">{itemCount === 1 ? t.pos.itemOne : t.pos.itemCount.replace("{n}", String(itemCount))} · <strong className="tabular-nums">{formatETB(total, locale)}</strong></span>
           <span className="text-sm font-semibold">{t.pos.viewOrder} <span aria-hidden>↓</span></span>
         </a>
       )}
-      <aside id="pos-cart" tabIndex={-1} className={`flex scroll-mt-4 outline-none flex-col border-t border-stone-200 bg-white p-4 ${cart.length ? "pb-20 md:pb-4" : ""} md:w-96 md:border-l md:border-t-0 dark:border-stone-800 dark:bg-stone-900`}>
+      <aside id="pos-cart" tabIndex={-1} className={`flex scroll-mt-4 flex-col outline-none md:overflow-y-auto border-t border-stone-200 bg-white p-4 ${cart.length && !offlineSale ? "pb-20 md:pb-4" : ""} md:w-96 md:border-l md:border-t-0 dark:border-stone-800 dark:bg-stone-900`}>
         <h2 className="mb-3 text-lg font-semibold">
           {existingOrder ? t.pos.addToOrder.replace("{no}", String(existingOrder.orderNo)) : t.pos.cart}
         </h2>
@@ -281,7 +282,7 @@ export function PosScreen({ locale, t, menu, tables, initialTableId, existingOrd
           </div>
         )}
 
-        <ul className="min-h-24 flex-1 space-y-2 overflow-y-auto">
+        <ul className={`space-y-2 overflow-y-auto ${offlineSale ? "max-h-40 flex-none" : "min-h-24 flex-1"}`}>
           {cart.length === 0 && <li className="py-6 text-center text-sm text-stone-500">{t.pos.cartEmpty}</li>}
           {cart.map((line) => (
             <li key={line.key} className="rounded-xl border border-stone-200 p-2 dark:border-stone-700">
@@ -355,7 +356,7 @@ export function PosScreen({ locale, t, menu, tables, initialTableId, existingOrd
                 )}
               </div>
             ) : null}
-            <button type="button" onClick={() => void saveOfflineSale(true)} className="btn mt-3">{t.offline.paidSave}</button>
+            <button type="button" onClick={() => void saveOfflineSale(true)} className="btn mt-3">{t.offline.paidSave.replace("{total}", formatETB(total, locale))}</button>
             <div className="mt-2 flex justify-between gap-2 text-sm">
               <button type="button" onClick={() => void saveOfflineSale(false)} className="min-h-11 rounded-lg px-2 py-2 font-medium text-brand-700 underline underline-offset-2 dark:text-brand-100">{t.offline.notPaid}</button>
               <button type="button" onClick={() => setOfflineSale(null)} className="min-h-11 rounded-lg px-2 py-2 text-stone-600 dark:text-stone-300">{t.offline.back}</button>

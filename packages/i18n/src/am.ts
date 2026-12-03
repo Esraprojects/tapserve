@@ -258,6 +258,7 @@ export const am: Dictionary = {
     viewOrder: "ትዕዛዙን ይመልከቱ",
     oneLess: "አንድ {item} ቀንስ",
     oneMore: "አንድ {item} ጨምር",
+    itemOne: "1 ዕቃ",
     itemCount: "{n} ዕቃዎች",
   },
   order: {
@@ -566,7 +567,7 @@ export const am: Dictionary = {
     savedOffline: "ግንኙነት የለም። ትዕዛዙ በዚህ መሳሪያ ተቀምጧል፤ በራሱ ይላካል።",
     payTitle: "ግንኙነት የለም፤ ክፍያውን አሁን ይቀበሉ",
     payHint: "ሽያጩ እንደተከፈለ በዚህ መሳሪያ ይቀመጣል፤ ኢንተርኔት ሲመለስ በራሱ ይላካል።",
-    paidSave: "ተከፍሏል፣ ሽያጩን አስቀምጥ",
+    paidSave: "{total} ተከፍሏል፣ ሽያጩን አስቀምጥ",
     notPaid: "ገና አልተከፈለም፣ ትዕዛዙን አስቀምጥ",
     back: "ተመለስ",
     savedPaid: "ሽያጩ እንደተከፈለ ተቀምጧል ({method})። በራሱ ይላካል።",

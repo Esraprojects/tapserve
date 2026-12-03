@@ -256,6 +256,7 @@ export const en = {
     viewOrder: "View order",
     oneLess: "One less {item}",
     oneMore: "One more {item}",
+    itemOne: "1 item",
     itemCount: "{n} items",
   },
   order: {
@@ -564,7 +565,7 @@ export const en = {
     savedOffline: "No connection. Order saved on this device and will send automatically.",
     payTitle: "No connection: take payment now",
     payHint: "The sale is kept on this device as paid and sent by itself when the internet returns.",
-    paidSave: "Paid, save sale",
+    paidSave: "Paid {total}, save sale",
     notPaid: "Not paid yet, save order",
     back: "Back",
     savedPaid: "Sale saved as paid ({method}). It will send by itself.",
