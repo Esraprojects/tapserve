@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { addItems, createBill, createOrder, DomainError, openOrderForTable } from "@tapserve/db";
+import { addItems, billCounterOrder, createOrder, DomainError, openOrderForTable, settleOfflineSale } from "@tapserve/db";
 import { isLocale } from "@tapserve/i18n";
 import { db } from "@/server/db";
 import { appContext } from "@/server/context";
@@ -24,6 +24,13 @@ const payload = z.object({
   items: z.array(line).min(1).max(200),
   /** Set when a waiter resolves an offline conflict: the table got an order meanwhile, so add to it. */
   appendIfTableBusy: z.boolean().optional(),
+  /** A counter sale the customer paid for while the device was offline. */
+  payment: z.object({
+    methodCode: z.string().min(1).max(40),
+    reference: z.string().max(100).optional(),
+    expectedTotalSantim: z.number().int().min(0),
+    acceptServerTotal: z.boolean().optional(),
+  }).optional(),
 });
 
 export type SubmitOrderPayload = z.infer<typeof payload>;
@@ -65,12 +72,10 @@ export async function submitOrderAction(input: SubmitOrderPayload): Promise<Subm
       return { ok: true, orderId: open };
     }
     if (data.type === "counter" && can("payment.record")) {
-      try {
-        await createBill(db(), actor, orderId);
-      } catch (err) {
-        // A re-sent counter order already has its bill.
-        if (!(err instanceof DomainError && err.code === "nothing_to_bill")) throw err;
-      }
+      await billCounterOrder(db(), actor, orderId);
+      if (data.payment) await settleOfflineSale(db(), actor, orderId, data.payment);
+    } else if (data.payment) {
+      return { ok: false, error: "forbidden" };
     }
     return { ok: true, orderId };
   } catch (err) {

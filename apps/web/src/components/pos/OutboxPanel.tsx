@@ -7,32 +7,24 @@ import type { OutboxEntry } from "./outbox";
 
 type Locale = "am" | "en";
 
-/** Offline status and the orders that need a person's decision before they can be sent. */
-export function OutboxPanel({ locale, t, online, syncing, pending, failed, onRetry, onDiscard, describe }: {
+/**
+ * Orders and sales from this device that need a person's decision before they can be sent.
+ * (Offline status and the waiting count are shown on every screen by OfflineStatus.)
+ */
+export function OutboxPanel({ locale, t, failed, onRetry, onDiscard, describe }: {
   locale: Locale;
   t: Pick<Dictionary, "offline" | "pos" | "domain" | "errors">;
-  online: boolean;
-  syncing: boolean;
-  pending: number;
   failed: OutboxEntry[];
-  onRetry: (entry: OutboxEntry, append?: boolean) => void;
+  onRetry: (entry: OutboxEntry, fix?: "append" | "acceptTotal") => void;
   onDiscard: (entry: OutboxEntry) => void;
   describe: (entry: OutboxEntry) => { title: string; total: number };
 }) {
   const [confirming, setConfirming] = useState<string | null>(null);
-  if (online && !pending && !failed.length) return null;
+  if (!failed.length) return null;
   const reason = (code?: string) => (code && (t.domain as Record<string, string>)[code]) || t.errors.unknown;
 
   return (
     <div className="mb-3 space-y-2" aria-live="polite">
-      {!online && (
-        <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-900/30 dark:text-amber-200">{t.pos.offline}</p>
-      )}
-      {pending > 0 && (
-        <p className="rounded-xl bg-stone-100 px-3 py-2 text-sm text-stone-600 dark:bg-stone-800 dark:text-stone-300">
-          ⟳ {t.offline.queued.replace("{n}", String(pending))}{syncing ? ` · ${t.offline.sending}` : ""}
-        </p>
-      )}
       {failed.map((entry) => {
         const d = describe(entry);
         return (
@@ -42,8 +34,13 @@ export function OutboxPanel({ locale, t, online, syncing, pending, failed, onRet
             <p className="mt-0.5 text-red-700 dark:text-red-300">{reason(entry.error)}</p>
             <div className="mt-2 flex flex-wrap gap-2">
               {entry.error === "table_occupied" && (
-                <button type="button" onClick={() => onRetry(entry, true)} className="rounded-lg bg-brand-600 px-3 py-1.5 font-medium text-white">
+                <button type="button" onClick={() => onRetry(entry, "append")} className="rounded-lg bg-brand-600 px-3 py-1.5 font-medium text-white">
                   {t.offline.addToOpen}
+                </button>
+              )}
+              {entry.error === "price_changed" && (
+                <button type="button" onClick={() => onRetry(entry, "acceptTotal")} className="rounded-lg bg-brand-600 px-3 py-1.5 font-medium text-white">
+                  {t.offline.chargeNewTotal}
                 </button>
               )}
               <button type="button" onClick={() => onRetry(entry)} className="rounded-lg border border-stone-300 px-3 py-1.5 dark:border-stone-600">

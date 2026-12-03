@@ -3,13 +3,15 @@
  * - App code (/_next/static) is cached on first use and served from cache afterwards.
  * - Pages are fetched from the network first; the last good copy of each work screen
  *   (POS, orders, tables, kitchen) is kept, so it still opens offline.
- * - Orders taken offline are queued in IndexedDB by the page itself and sent on reconnect.
+ * - Right after sign-in the app asks for its work screens to be saved ("warm"), together with the
+ *   code files each one needs, so a device that has never opened a screen still has it offline.
+ * - Orders and sales taken offline are queued in IndexedDB by the page itself and sent on reconnect.
  * Nothing is cached for public receipts, and caches are cleared on log-out.
  */
-const VERSION = "tapserve-v2";
+const VERSION = "tapserve-v5";
 const STATIC = `${VERSION}-static`;
 const PAGES = `${VERSION}-pages`;
-const WORK_SCREENS = /^\/(am|en)\/(pos|orders|tables|kitchen|dashboard)(\/|$)/;
+const WORK_SCREENS = /^\/(am|en)\/(pos|orders|tables|kitchen|dashboard|hotel|housekeeping)(\/|$)/;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(STATIC).then((c) => c.addAll(["/offline.html", "/icon.svg"])).then(() => self.skipWaiting()));
@@ -25,7 +27,46 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("message", (event) => {
   if (event.data === "logout") event.waitUntil(caches.delete(PAGES));
+  if (event.data && event.data.type === "warm" && Array.isArray(event.data.urls)) event.waitUntil(warm(event.data.urls));
 });
+
+/** Saves the code files a page needs (scripts, styles, fonts) so it also works, not just shows, offline. */
+async function cacheAssets(html) {
+  const cache = await caches.open(STATIC);
+  // Pages name some files with raw brackets ("[locale]"), but the browser asks for them encoded
+  // ("%5Blocale%5D"); save them under the address the browser will actually request.
+  const encode = (path) => path.replace(/\[/g, "%5B").replace(/\]/g, "%5D");
+  // Script tags name files as "/_next/static/…"; the page data names code loaded later as "static/chunks/…".
+  const found = html.match(/(?:\/_next\/)?static\/(?:chunks|css|media)\/[^"'\\\s<>]+/g) || [];
+  const assets = [...new Set(found.map((p) => encode(p.startsWith("/_next/") ? p : `/_next/${p}`)))];
+  await Promise.all(assets.map(async (path) => {
+    if (await cache.match(path)) return;
+    try {
+      const res = await fetch(path);
+      if (res.ok) await cache.put(path, res);
+    } catch {
+      // Offline again: the rest is saved next time.
+    }
+  }));
+}
+
+let lastWarm = 0;
+async function warm(urls) {
+  if (Date.now() - lastWarm < 5 * 60_000) return; // at most every 5 minutes
+  lastWarm = Date.now();
+  const pages = await caches.open(PAGES);
+  for (const path of urls) {
+    if (typeof path !== "string" || !WORK_SCREENS.test(path)) continue;
+    try {
+      const res = await fetch(path, { credentials: "same-origin" });
+      if (!res.ok || res.redirected) continue;
+      await pages.put(path, res.clone());
+      await cacheAssets(await res.text());
+    } catch {
+      return; // the connection dropped; stop for now
+    }
+  }
+}
 
 self.addEventListener("fetch", (event) => {
   const req = event.request;
@@ -53,7 +94,9 @@ self.addEventListener("fetch", (event) => {
         .then((res) => {
           if (cacheable && res.ok && !res.redirected) {
             const copy = res.clone();
-            caches.open(PAGES).then((c) => c.put(url.pathname, copy));
+            const text = res.clone();
+            event.waitUntil(caches.open(PAGES).then((c) => c.put(url.pathname, copy))
+              .then(() => text.text()).then(cacheAssets));
           }
           return res;
         })

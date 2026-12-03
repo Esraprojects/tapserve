@@ -22,13 +22,15 @@ interface CartLine {
 
 interface Props {
   locale: Locale;
-  t: Pick<Dictionary, "pos" | "menu" | "domain" | "errors" | "offline">;
+  t: Pick<Dictionary, "pos" | "menu" | "domain" | "errors" | "offline" | "bill">;
   menu: Menu;
   tables: { id: string; name: string; status: string }[];
   initialTableId: string | null;
   existingOrder: { id: string; orderNo: number; tableName: string | null } | null;
   /** Cafés and coffee houses: sell at the counter by default. */
   counterFirst: boolean;
+  /** Ways to pay at the counter, for sales taken while offline (empty if this user cannot take payment). */
+  paymentMethods: { code: string; name_am: string; name_en: string; needsReference: boolean }[];
 }
 
 type OrderType = "dine_in" | "takeaway" | "delivery" | "counter";
@@ -41,7 +43,7 @@ function newUuid(): string {
     (Number(c) ^ (Math.random() * 16) >> (Number(c) / 4)).toString(16));
 }
 
-export function PosScreen({ locale, t, menu, tables, initialTableId, existingOrder, counterFirst }: Props) {
+export function PosScreen({ locale, t, menu, tables, initialTableId, existingOrder, counterFirst, paymentMethods }: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [categoryId, setCategoryId] = useState<string>("all");
@@ -52,6 +54,12 @@ export function PosScreen({ locale, t, menu, tables, initialTableId, existingOrd
   const [type, setType] = useState<OrderType>(initialTableId ? "dine_in" : types[0]!);
   const [tableId, setTableId] = useState<string>(initialTableId ?? "");
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  /** A counter sale that could not reach the server: the cashier takes payment and it is saved as paid. */
+  const [offlineSale, setOfflineSale] = useState<SubmitOrderPayload | null>(null);
+  const [method, setMethod] = useState(paymentMethods[0]?.code ?? "");
+  const [reference, setReference] = useState("");
+  const [tendered, setTendered] = useState("");
   const outbox = useOutbox();
 
   const items = useMemo(() => {
@@ -83,6 +91,7 @@ export function PosScreen({ locale, t, menu, tables, initialTableId, existingOrd
 
   function submit() {
     setError(null);
+    setNotice(null);
     if (!existingOrder && type === "dine_in" && !tableId) {
       setError(t.domain.table_required);
       return;
@@ -100,7 +109,21 @@ export function PosScreen({ locale, t, menu, tables, initialTableId, existingOrd
         modifierIds: l.modifierIds.length ? l.modifierIds : undefined,
       })),
     };
+    const canPayHere = !existingOrder && type === "counter" && paymentMethods.length > 0;
+    const keepOffline = async () => {
+      if (canPayHere) {
+        setOfflineSale(payload);
+        setReference("");
+        setTendered("");
+        return;
+      }
+      // Keep the order on this device; the outbox sends it when the line is back.
+      await outbox.save(payload);
+      setCart([]);
+      setNotice(t.offline.savedOffline);
+    };
     startTransition(async () => {
+      if (!navigator.onLine) return keepOffline();
       try {
         const res = await submitOrderAction(payload);
         if (res.ok) {
@@ -110,12 +133,27 @@ export function PosScreen({ locale, t, menu, tables, initialTableId, existingOrd
           setError((t.domain as Record<string, string>)[res.error] ?? t.errors.unknown);
         }
       } catch {
-        // Network failure: keep the order on this device; the outbox sends it when the line is back.
-        await outbox.save(payload);
-        setCart([]);
-        setError(t.offline.savedOffline);
+        await keepOffline(); // network failure
       }
     });
+  }
+
+  const chosen = paymentMethods.find((m) => m.code === method);
+  const tenderedSantim = Math.round(Number(tendered.replace(",", ".")) * 100) || 0;
+
+  async function saveOfflineSale(paid: boolean) {
+    if (!offlineSale) return;
+    if (paid && chosen?.needsReference && !reference.trim()) {
+      setError(t.domain.reference_required);
+      return;
+    }
+    await outbox.save(paid
+      ? { ...offlineSale, payment: { methodCode: method, reference: reference.trim() || undefined, expectedTotalSantim: total } }
+      : offlineSale);
+    setOfflineSale(null);
+    setCart([]);
+    setError(null);
+    setNotice(paid ? t.offline.savedPaid.replace("{method}", chosen ? pick(locale, chosen.name_am, chosen.name_en) : method) : t.offline.savedOffline);
   }
 
   const variantPrice = new Map(menu.categories.flatMap((c) => c.items).flatMap((i) => i.variants.map((v) => [v.id, { item: i, price: v.price_santim }] as const)));
@@ -125,8 +163,11 @@ export function PosScreen({ locale, t, menu, tables, initialTableId, existingOrd
       return `${l.quantity}× ${v ? pick(locale, v.item.name_am, v.item.name_en) : "?"}`;
     });
     const table = tables.find((x) => x.id === p.tableId)?.name;
+    const paidWith = p.payment && paymentMethods.find((m) => m.code === p.payment!.methodCode);
     return {
-      title: [table ?? t.pos.types[p.type], names.join(", ")].join(" · "),
+      title: [table ?? t.pos.types[p.type], names.join(", "),
+        p.payment ? t.offline.paidOffline.replace("{method}", paidWith ? pick(locale, paidWith.name_am, paidWith.name_en) : p.payment.methodCode) : ""]
+        .filter(Boolean).join(" · "),
       total: p.items.reduce((s, l) => s + (variantPrice.get(l.variantId)?.price ?? 0) * l.quantity, 0),
     };
   }
@@ -134,7 +175,7 @@ export function PosScreen({ locale, t, menu, tables, initialTableId, existingOrd
   const freeTables = tables.filter((x) => x.status === "free" || x.id === initialTableId);
 
   return (
-    <div className="flex min-h-[calc(100dvh-3.5rem)] flex-col md:h-dvh md:flex-row">
+    <div className="flex min-h-[calc(100dvh-3.5rem)] flex-col md:h-full md:min-h-0 md:flex-row">
       <section className="flex min-h-0 flex-1 flex-col p-4">
         <div className="mb-3 flex flex-wrap gap-2">
           <input
@@ -191,18 +232,25 @@ export function PosScreen({ locale, t, menu, tables, initialTableId, existingOrd
         </div>
       </section>
 
-      <aside className="flex flex-col border-t border-stone-200 bg-white p-4 md:w-96 md:border-l md:border-t-0 dark:border-stone-800 dark:bg-stone-900">
+      {cart.length > 0 && (
+        // Phones show the menu above the order, so keep the count and total in reach while tapping items.
+        <a href="#pos-cart" className="fixed inset-x-3 bottom-[4.75rem] z-10 flex items-center justify-between rounded-xl bg-brand-700 px-4 py-3 text-white shadow-lg md:hidden">
+          <span className="text-sm">{t.pos.itemCount.replace("{n}", String(cart.reduce((n, l) => n + l.quantity, 0)))} · <strong className="tabular-nums">{formatETB(total, locale)}</strong></span>
+          <span className="text-sm font-semibold">{t.pos.viewOrder} ↓</span>
+        </a>
+      )}
+      <aside id="pos-cart" className={`flex scroll-mt-4 flex-col border-t border-stone-200 bg-white p-4 ${cart.length ? "pb-20 md:pb-4" : ""} md:w-96 md:border-l md:border-t-0 dark:border-stone-800 dark:bg-stone-900`}>
         <h2 className="mb-3 text-lg font-semibold">
           {existingOrder ? t.pos.addToOrder.replace("{no}", String(existingOrder.orderNo)) : t.pos.cart}
         </h2>
         <OutboxPanel
           locale={locale}
           t={t}
-          online={outbox.online}
-          syncing={outbox.syncing}
-          pending={outbox.pending}
           failed={outbox.failed}
-          onRetry={(entry, append) => void outbox.retry(entry, append ? { appendIfTableBusy: true } : {})}
+          onRetry={(entry, fix) => void outbox.retry(entry,
+            fix === "append" ? { appendIfTableBusy: true }
+            : fix === "acceptTotal" && entry.payload.payment ? { payment: { ...entry.payload.payment, acceptServerTotal: true } }
+            : {})}
           onDiscard={(entry) => void outbox.discard(entry)}
           describe={(entry) => describeEntry(entry.payload)}
         />
@@ -263,13 +311,50 @@ export function PosScreen({ locale, t, menu, tables, initialTableId, existingOrd
         </ul>
 
         {error && <p role="alert" className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{error}</p>}
+        {notice && <p role="status" className="mt-3 rounded-xl bg-brand-50 px-3 py-2 text-sm text-brand-800 dark:bg-brand-700/20 dark:text-brand-100">✓ {notice}</p>}
         <div className="mt-3 flex items-center justify-between text-lg font-semibold">
           <span>{t.pos.total}</span>
           <span className="tabular-nums">{formatETB(total, locale)}</span>
         </div>
-        <button onClick={submit} disabled={!cart.length || pending} className="btn mt-3 disabled:opacity-50">
-          {pending ? "…" : !existingOrder && type === "counter" ? t.pos.charge : t.pos.send}
-        </button>
+        {offlineSale ? (
+          <section aria-labelledby="offline-pay" className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-950/40">
+            <h3 id="offline-pay" className="font-semibold">{t.offline.payTitle}</h3>
+            <p className="mt-0.5 text-sm text-stone-600 dark:text-stone-300">{t.offline.payHint}</p>
+            <div className="mt-3 grid grid-cols-2 gap-2" role="radiogroup" aria-label={t.bill.method}>
+              {paymentMethods.map((m) => (
+                <button key={m.code} type="button" role="radio" aria-checked={method === m.code} onClick={() => setMethod(m.code)}
+                  className={`rounded-lg border px-3 py-2.5 text-sm font-medium ${method === m.code ? "border-brand-600 bg-white ring-2 ring-brand-600 dark:bg-stone-800" : "border-stone-300 bg-white/60 dark:border-stone-700 dark:bg-stone-900"}`}>
+                  {pick(locale, m.name_am, m.name_en)}
+                </button>
+              ))}
+            </div>
+            {chosen?.needsReference ? (
+              <div className="mt-3">
+                <label htmlFor="offline-ref" className="label">{t.bill.reference}</label>
+                <input id="offline-ref" value={reference} onChange={(e) => setReference(e.target.value)} className="input" maxLength={100} autoComplete="off" />
+              </div>
+            ) : chosen?.code === "cash" ? (
+              <div className="mt-3 flex items-end gap-3">
+                <div className="flex-1">
+                  <label htmlFor="offline-tendered" className="label">{t.bill.tendered}</label>
+                  <input id="offline-tendered" value={tendered} onChange={(e) => setTendered(e.target.value)} className="input" inputMode="decimal" />
+                </div>
+                {tenderedSantim >= total && total > 0 && (
+                  <p className="pb-3 text-sm">{t.bill.change}: <strong className="tabular-nums">{formatETB(tenderedSantim - total, locale)}</strong></p>
+                )}
+              </div>
+            ) : null}
+            <button type="button" onClick={() => void saveOfflineSale(true)} className="btn mt-3">{t.offline.paidSave}</button>
+            <div className="mt-2 flex justify-between gap-2 text-sm">
+              <button type="button" onClick={() => void saveOfflineSale(false)} className="rounded-lg px-2 py-2 font-medium text-brand-700 underline underline-offset-2 dark:text-brand-500">{t.offline.notPaid}</button>
+              <button type="button" onClick={() => setOfflineSale(null)} className="rounded-lg px-2 py-2 text-stone-500">{t.offline.back}</button>
+            </div>
+          </section>
+        ) : (
+          <button onClick={submit} disabled={!cart.length || pending} className="btn mt-3 disabled:opacity-50">
+            {pending ? "…" : !existingOrder && type === "counter" ? t.pos.charge : t.pos.send}
+          </button>
+        )}
       </aside>
     </div>
   );

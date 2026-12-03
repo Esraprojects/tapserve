@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { hasRooms, sellsAtCounter } from "@tapserve/db";
 import { AppNav } from "@/components/AppNav";
+import { OfflineStatus } from "@/components/OfflineStatus";
 import { ServiceWorker } from "@/components/ServiceWorker";
 import { resolveLocale, type LocaleParams } from "@/lib/locale";
 import { appContext } from "@/server/context";
@@ -41,16 +42,19 @@ export default async function AppLayout({ children, params }: { children: ReactN
         branchId={ctx.branchId}
         labels={{ branch: t.nav.branch, more: t.nav.more, logout: t.common.logout }}
       />
-      <div className="flex-1 pb-24 md:pb-0">
+      {/* On wide screens this column scrolls by itself, so the bars above a page never push
+          full-height screens like the POS off the bottom of the screen. */}
+      <div className="min-w-0 flex-1 pb-24 md:flex md:h-dvh md:flex-col md:overflow-y-auto md:pb-0">
+        <OfflineStatus locale={locale} t={t.offline} />
         {isDemoUser(ctx.session.user.email) && (
-          <div role="status" className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
+          <div role="status" className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
             <span>{t.demo.banner}</span>
             <Link href={`/${locale}/signup`} className="font-semibold underline underline-offset-2">{t.demo.signUp}</Link>
           </div>
         )}
-        {children}
+        <div className="md:min-h-0 md:flex-1">{children}</div>
       </div>
-      <ServiceWorker />
+      <ServiceWorker warm={items.map((i) => `/${locale}/${i.href}`)} />
     </div>
   );
 }
