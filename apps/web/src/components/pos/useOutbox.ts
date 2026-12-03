@@ -28,7 +28,7 @@ async function flushOnce(): Promise<void> {
       }
       if (res.ok) await remove(entry.clientUuid);
       else if (RETRYABLE.has(res.error)) await put({ ...entry, attempts: entry.attempts + 1 });
-      else await put({ ...entry, status: "failed", error: res.error });
+      else await put({ ...entry, status: "failed", error: res.error, orderId: res.orderId, serverTotalSantim: res.totalSantim });
       announce();
     }
   } catch {
@@ -93,7 +93,7 @@ export function useOutbox() {
       announce();
     },
     async retry(entry: OutboxEntry, patch: Partial<SubmitOrderPayload> = {}) {
-      await put({ ...entry, payload: { ...entry.payload, ...patch }, status: "pending", error: undefined });
+      await put({ ...entry, payload: { ...entry.payload, ...patch }, status: "pending", error: undefined, serverTotalSantim: undefined });
       announce();
       await flush();
     },

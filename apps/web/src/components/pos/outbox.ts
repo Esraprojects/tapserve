@@ -14,6 +14,9 @@ export interface OutboxEntry {
   payload: SubmitOrderPayload;
   status: "pending" | "failed";
   error?: string;
+  /** Set with "price_changed": the order the server kept and the total it now asks for. */
+  orderId?: string;
+  serverTotalSantim?: number;
   attempts: number;
   createdAt: number;
 }

@@ -21,6 +21,8 @@ export function OutboxPanel({ locale, t, failed, onRetry, onDiscard, describe }:
 }) {
   const [confirming, setConfirming] = useState<string | null>(null);
   if (!failed.length) return null;
+  // Only offer to charge an amount the cashier can see.
+  const repriced = (e: OutboxEntry) => e.error === "price_changed" && e.payload.payment != null && e.serverTotalSantim != null;
   const reason = (code?: string) => (code && (t.domain as Record<string, string>)[code]) || t.errors.unknown;
 
   return (
@@ -32,23 +34,37 @@ export function OutboxPanel({ locale, t, failed, onRetry, onDiscard, describe }:
             <p className="font-semibold text-red-800 dark:text-red-200">{t.offline.needsAttention}</p>
             <p className="mt-0.5">{d.title} · <span className="tabular-nums">{formatETB(d.total, locale)}</span></p>
             <p className="mt-0.5 text-red-700 dark:text-red-300">{reason(entry.error)}</p>
+            {repriced(entry) && (
+              <p className="mt-0.5 font-medium tabular-nums">
+                {t.offline.priceWas
+                  .replace("{old}", formatETB(entry.payload.payment!.expectedTotalSantim, locale))
+                  .replace("{new}", formatETB(entry.serverTotalSantim!, locale))}
+              </p>
+            )}
             <div className="mt-2 flex flex-wrap gap-2">
               {entry.error === "table_occupied" && (
                 <button type="button" onClick={() => onRetry(entry, "append")} className="rounded-lg bg-brand-600 px-3 py-1.5 font-medium text-white">
                   {t.offline.addToOpen}
                 </button>
               )}
-              {entry.error === "price_changed" && (
+              {repriced(entry) && (
                 <button type="button" onClick={() => onRetry(entry, "acceptTotal")} className="rounded-lg bg-brand-600 px-3 py-1.5 font-medium text-white">
-                  {t.offline.chargeNewTotal}
+                  {t.offline.chargeNewTotal.replace("{total}", formatETB(entry.serverTotalSantim!, locale))}
                 </button>
               )}
-              <button type="button" onClick={() => onRetry(entry)} className="rounded-lg border border-stone-300 px-3 py-1.5 dark:border-stone-600">
-                {t.offline.retry}
-              </button>
+              {entry.orderId && (
+                <a href={`/${locale}/orders/${entry.orderId}`} className="rounded-lg border border-stone-300 px-3 py-1.5 dark:border-stone-600">
+                  {t.offline.openOrder}
+                </a>
+              )}
+              {!repriced(entry) && (
+                <button type="button" onClick={() => onRetry(entry)} className="rounded-lg border border-stone-300 px-3 py-1.5 dark:border-stone-600">
+                  {t.offline.retry}
+                </button>
+              )}
               {confirming === entry.clientUuid ? (
                 <button type="button" onClick={() => onDiscard(entry)} className="rounded-lg bg-red-600 px-3 py-1.5 text-white">
-                  {t.offline.discardConfirm}
+                  {entry.orderId ? t.offline.orderKept : t.offline.discardConfirm}
                 </button>
               ) : (
                 <button type="button" onClick={() => setConfirming(entry.clientUuid)} className="px-2 py-1.5 text-red-700 underline dark:text-red-300">

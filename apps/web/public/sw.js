@@ -8,7 +8,7 @@
  * - Orders and sales taken offline are queued in IndexedDB by the page itself and sent on reconnect.
  * Nothing is cached for public receipts, and caches are cleared on log-out.
  */
-const VERSION = "tapserve-v5";
+const VERSION = "tapserve-v6";
 const STATIC = `${VERSION}-static`;
 const PAGES = `${VERSION}-pages`;
 const WORK_SCREENS = /^\/(am|en)\/(pos|orders|tables|kitchen|dashboard|hotel|housekeeping)(\/|$)/;
@@ -52,8 +52,7 @@ async function cacheAssets(html) {
 
 let lastWarm = 0;
 async function warm(urls) {
-  if (Date.now() - lastWarm < 5 * 60_000) return; // at most every 5 minutes
-  lastWarm = Date.now();
+  if (Date.now() - lastWarm < 5 * 60_000) return; // at most every 5 minutes once it has worked
   const pages = await caches.open(PAGES);
   for (const path of urls) {
     if (typeof path !== "string" || !WORK_SCREENS.test(path)) continue;
@@ -61,6 +60,7 @@ async function warm(urls) {
       const res = await fetch(path, { credentials: "same-origin" });
       if (!res.ok || res.redirected) continue;
       await pages.put(path, res.clone());
+      lastWarm = Date.now();
       await cacheAssets(await res.text());
     } catch {
       return; // the connection dropped; stop for now

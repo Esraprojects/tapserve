@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { addItems, billCounterOrder, createOrder, DomainError, openOrderForTable, settleOfflineSale } from "@tapserve/db";
+import { addItems, billCounterOrder, createOrder, DomainError, listBills, openOrderForTable, settleOfflineSale } from "@tapserve/db";
 import { isLocale } from "@tapserve/i18n";
 import { db } from "@/server/db";
 import { appContext } from "@/server/context";
@@ -34,7 +34,10 @@ const payload = z.object({
 });
 
 export type SubmitOrderPayload = z.infer<typeof payload>;
-export type SubmitOrderResult = { ok: true; orderId: string } | { ok: false; error: string };
+export type SubmitOrderResult =
+  | { ok: true; orderId: string }
+  /** For "price_changed", orderId and totalSantim say which order was kept and what it now costs. */
+  | { ok: false; error: string; orderId?: string; totalSantim?: number };
 
 /**
  * Called by the POS screen and its offline outbox. Prices always come from the server, and the
@@ -48,6 +51,8 @@ export async function submitOrderAction(input: SubmitOrderPayload): Promise<Subm
   const locale = isLocale(data.locale) ? data.locale : "am";
   try {
     const { actor, branchId, can } = await appContext(locale);
+    // Refuse a payment the server cannot take before anything is created, so a refusal leaves nothing behind.
+    if (data.payment && (data.orderId || data.type !== "counter" || !can("payment.record"))) return { ok: false, error: "forbidden" };
     if (data.orderId) {
       await addItems(db(), actor, data.orderId, data.items, data.clientUuid);
       return { ok: true, orderId: data.orderId };
@@ -73,9 +78,15 @@ export async function submitOrderAction(input: SubmitOrderPayload): Promise<Subm
     }
     if (data.type === "counter" && can("payment.record")) {
       await billCounterOrder(db(), actor, orderId);
-      if (data.payment) await settleOfflineSale(db(), actor, orderId, data.payment);
-    } else if (data.payment) {
-      return { ok: false, error: "forbidden" };
+      if (data.payment) {
+        try {
+          await settleOfflineSale(db(), actor, orderId, data.payment);
+        } catch (err) {
+          if (!(err instanceof DomainError && err.code === "price_changed")) throw err;
+          const open = (await listBills(db(), actor, orderId)).find((b) => b.status === "open");
+          return { ok: false, error: err.code, orderId, totalSantim: open ? open.total_santim - open.paid_santim : undefined };
+        }
+      }
     }
     return { ok: true, orderId };
   } catch (err) {
