@@ -67,31 +67,36 @@ export interface TenantAccess {
   roleName: string;
   permissions: string[];
   onboardingCompleted: boolean;
+  /** Branches this user may work in (all of them for owners and managers). */
+  branches: BranchView[];
 }
 
 /**
- * Confirm the user is an active member of an active tenant and load their permissions.
- * Always call this before withTenant: RLS isolates tenants, membership decides which one.
+ * Confirm the user is an active member of an active tenant and load their permissions and branches.
+ * One query in one transaction: under the tenant's row-level security, a membership row for this
+ * user can only exist if they belong to this business.
  */
 export async function getTenantAccess(sql: Sql, userId: string, tenantId: string): Promise<TenantAccess | null> {
-  const memberships = await listMemberships(sql, userId);
-  if (!memberships.some((m) => m.tenant_id === tenantId)) return null;
   return withTenant(sql, { tenantId, userId }, async (tx) => {
-    const [row] = await tx<{ name: string; business_type: BusinessType; role_name: string; done: boolean }[]>`
-      select t.name, t.business_type, r.name as role_name, t.onboarding_completed_at is not null as done
+    const [row] = await tx<{ name: string; business_type: BusinessType; role_name: string; done: boolean;
+                             permissions: string[]; branches: BranchView[] }[]>`
+      select t.name, t.business_type, r.name as role_name, t.onboarding_completed_at is not null as done,
+        coalesce((select array_agg(rp.permission_key order by rp.permission_key) from role_permissions rp
+                  where rp.role_id = m.role_id), '{}') as permissions,
+        coalesce((select json_agg(json_build_object('id', b.id, 'name', b.name) order by b.created_at) from branches b
+                  where r.name in ('Owner', 'Manager')
+                     or b.id in (select mb.branch_id from membership_branches mb where mb.membership_id = m.id)), '[]') as branches
       from memberships m join tenants t on t.id = m.tenant_id join roles r on r.id = m.role_id
-      where m.user_id = ${userId}`;
+      where m.user_id = ${userId} and m.tenant_id = ${tenantId} and m.status = 'active' and t.status = 'active'`;
     if (!row) return null;
-    const perms = await tx<{ permission_key: string }[]>`
-      select rp.permission_key from role_permissions rp
-      join memberships m on m.role_id = rp.role_id where m.user_id = ${userId}`;
     return {
       tenantId,
       tenantName: row.name,
       businessType: row.business_type,
       roleName: row.role_name,
-      permissions: perms.map((p) => p.permission_key),
+      permissions: row.permissions,
       onboardingCompleted: row.done,
+      branches: row.branches,
     };
   });
 }

@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  addStaffMember,
   getTenantAccess,
+  setStaffStatus,
   listMemberships,
   onboardBusiness,
   signUpWithEmail,
@@ -124,5 +126,59 @@ describe("tenant isolation (row-level security)", () => {
 
   it("refuses access to a business the user does not belong to", async () => {
     expect(await getTenantAccess(app, alice, tenantB)).toBeNull();
+  });
+});
+
+describe("transaction context", () => {
+  it("refuses an id that is not a UUID, so nothing else can reach the statement", async () => {
+    await expect(withTenant(app, { tenantId: "x', true); drop table users; --", userId: alice }, (tx) => tx`select 1`))
+      .rejects.toThrow("Expected a UUID");
+    expect(await admin`select 1 from users limit 1`).toHaveLength(1);
+  });
+
+  it("rolls back everything when the work fails", async () => {
+    await expect(asA(async (tx) => {
+      await tx`update tenants set name = 'Changed' where id = ${tenantA}`;
+      throw new Error("boom");
+    })).rejects.toThrow("boom");
+    const [t] = await admin<{ name: string }[]>`select name from tenants where id = ${tenantA}`;
+    expect(t!.name).toBe("Buna House");
+  });
+
+  it("does not leak the business setting to the next user of the connection", async () => {
+    await asA((tx) => tx`select 1`);
+    const rows = await app<{ t: string | null }[]>`select nullif(current_setting('app.tenant_id', true), '') as t`;
+    expect(rows[0]!.t).toBeNull();
+  });
+});
+
+describe("business access", () => {
+  it("gives an outsider nothing, even when asking for a real business", async () => {
+    expect(await getTenantAccess(app, bob, tenantA)).toBeNull();
+    expect(await getTenantAccess(app, alice, tenantB)).toBeNull();
+  });
+
+  it("lists every branch for the owner and only assigned branches for staff", async () => {
+    const owner = await getTenantAccess(app, alice, tenantA);
+    const [extra] = await withTenant(app, { tenantId: tenantA, userId: alice },
+      (tx) => tx<{ id: string }[]>`insert into branches (name) values ('Piassa') returning id`);
+    const ownerActor = { tenantId: tenantA, userId: alice, permissions: owner!.permissions };
+    const waiterId = await addStaffMember(app, ownerActor, { phone: "0911777001", fullName: "W", roleName: "Waiter" });
+    expect((await getTenantAccess(app, alice, tenantA))!.branches.map((b) => b.name)).toEqual(["Main", "Piassa"]);
+    const waiter = await getTenantAccess(app, waiterId, tenantA);
+    expect(waiter!.branches.map((b) => b.name)).toEqual(["Main", "Piassa"]); // added after both branches existed
+    await withTenant(app, ownerActor, (tx) => tx`delete from membership_branches mb using memberships m
+      where mb.membership_id = m.id and m.user_id = ${waiterId} and mb.branch_id = ${extra!.id}`);
+    expect((await getTenantAccess(app, waiterId, tenantA))!.branches.map((b) => b.name)).toEqual(["Main"]);
+  });
+
+  it("removes access as soon as a staff member is disabled", async () => {
+    const owner = await getTenantAccess(app, alice, tenantA);
+    const ownerActor = { tenantId: tenantA, userId: alice, permissions: owner!.permissions };
+    const cashierId = await addStaffMember(app, ownerActor, { phone: "0911777002", fullName: "C", roleName: "Cashier" });
+    expect(await getTenantAccess(app, cashierId, tenantA)).not.toBeNull();
+    const [m] = await withTenant(app, ownerActor, (tx) => tx<{ id: string }[]>`select id from memberships where user_id = ${cashierId}`);
+    await setStaffStatus(app, ownerActor, m!.id, "disabled");
+    expect(await getTenantAccess(app, cashierId, tenantA)).toBeNull();
   });
 });

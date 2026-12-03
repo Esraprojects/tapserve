@@ -19,21 +19,23 @@ export default async function DashboardPage({ params, searchParams }: { params: 
   const today = addisToday();
   const name = session.user.full_name || session.user.phone || session.user.email || "";
   const roleName = (t.roles as Record<string, string>)[access.roleName] ?? access.roleName;
-  const live = await liveStatus(db(), actor, branchId);
   const canReports = can("reports.view");
-  const [day, week] = canReports
-    ? await Promise.all([
-        salesReport(db(), actor, { from: today, to: today }, branchId),
-        salesReport(db(), actor, { from: addDays(today, -6), to: today }, branchId),
-      ])
-    : [null, null];
-  const profit = can("reports.profit.view") ? await profitReport(db(), actor, { from: today, to: today }, branchId) : null;
-  const others = (await listMemberships(db(), session.user.id)).filter((m) => m.tenant_id !== access.tenantId);
-  const low = can("inventory.manage") ? await lowStock(db(), actor, branchId) : [];
-  const hotel = hasRooms(access.businessType) ? await hotelToday(db(), actor, branchId) : null;
-  // Rooms are charged by the night audit, so the week's rates run up to last night.
-  const rooms = hotel && hotel.rooms > 0 && canReports
-    ? await roomReport(db(), actor, { from: addDays(today, -7), to: addDays(today, -1) }, branchId) : null;
+  const isHotel = hasRooms(access.businessType);
+  // Independent lookups run side by side (each in its own transaction), so the page waits for
+  // the slowest one instead of the sum of all of them.
+  const [live, day, week, profit, memberships, low, hotel, roomWeek] = await Promise.all([
+    liveStatus(db(), actor, branchId),
+    canReports ? salesReport(db(), actor, { from: today, to: today }, branchId) : null,
+    canReports ? salesReport(db(), actor, { from: addDays(today, -6), to: today }, branchId) : null,
+    can("reports.profit.view") ? profitReport(db(), actor, { from: today, to: today }, branchId) : null,
+    listMemberships(db(), session.user.id),
+    can("inventory.manage") ? lowStock(db(), actor, branchId) : [],
+    isHotel ? hotelToday(db(), actor, branchId) : null,
+    // Rooms are charged by the night audit, so the week's rates run up to last night.
+    isHotel && canReports ? roomReport(db(), actor, { from: addDays(today, -7), to: addDays(today, -1) }, branchId) : null,
+  ]);
+  const others = memberships.filter((m) => m.tenant_id !== access.tenantId);
+  const rooms = hotel && hotel.rooms > 0 ? roomWeek : null;
   const fmt = (v: number) => money(locale, v);
 
   const tiles = [
