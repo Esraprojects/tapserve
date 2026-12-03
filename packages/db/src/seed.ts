@@ -14,6 +14,7 @@ import {
   recordExpense, recordWaste, setOwnPin, listPayments, setPaymentCheck, listStaff,
   saveRoomType, addRoomRange, addRateSeason, setUsdRate, listRooms, createBooking, runNightAudit, recordFolioPayment,
   folioBalance, addFolioCharge, setRoomStatus, createHousekeepingTask, type BookingSource,
+  DEMO_EMAIL, DEMO_PASSWORD,
 } from "./index";
 
 const url = process.env.DATABASE_URL;
@@ -22,8 +23,6 @@ if (!url) {
   process.exit(1);
 }
 
-const DEMO_EMAIL = "demo@tapserve.et";
-const DEMO_PASSWORD = "demo-pass-123";
 
 type Item = [am: string, en: string, birr: string | [string, string, string][], fasting?: boolean];
 
@@ -178,6 +177,8 @@ async function sampleSales(sql: Sql, owner: Actor, waiterId: string) {
   await withTenant(sql, owner, (tx) => tx`update orders set bill_requested_at = now() where id = ${second}`);
   const summary = await shiftSummary(sql, owner, shiftId);
   await closeShift(sql, owner, shiftId, summary?.expectedCash ?? 0, "Seed shift");
+  // Leave the owner's till open so a demo visitor can take payment straight away.
+  await openShift(sql, owner, branchId, 50_000);
 }
 
 type Stay = [arrival: number, nights: number, room: string, guest: string, nationality: string, source: BookingSource];

@@ -2,7 +2,8 @@ import Link from "next/link";
 import { AuthShell } from "@/components/AuthShell";
 import { FormError } from "@/components/FormError";
 import { param, resolveLocale, type LocaleParams } from "@/lib/locale";
-import { loginWithEmailAction, requestOtpAction } from "../actions";
+import { demoEnabled } from "@/server/demo";
+import { demoLoginAction, loginWithEmailAction, requestOtpAction } from "../actions";
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
 
@@ -15,6 +16,18 @@ export default async function LoginPage({ params, searchParams }: { params: Loca
 
   return (
     <AuthShell locale={locale} title={t.auth.loginTitle} tagline={t.app.tagline}>
+      {demoEnabled() && (
+        <form action={demoLoginAction} className="mb-5">
+          <input type="hidden" name="locale" value={locale} />
+          <button className="btn">{t.auth.tryDemo}</button>
+          <p className="hint mt-2 text-center">{t.auth.tryDemoHint}</p>
+          <div className="mt-5 flex items-center gap-3 text-xs uppercase tracking-wide text-stone-400">
+            <span className="h-px flex-1 bg-stone-200 dark:bg-stone-700" />
+            {t.auth.or}
+            <span className="h-px flex-1 bg-stone-200 dark:bg-stone-700" />
+          </div>
+        </form>
+      )}
       <div className="mb-5 flex gap-1 rounded-xl bg-stone-100 p-1 dark:bg-stone-800">
         <Link href={`/${locale}/login`} className={tab(method === "phone")}>{t.auth.usePhone}</Link>
         <Link href={`/${locale}/login?method=email`} className={tab(method === "email")}>{t.auth.useEmail}</Link>

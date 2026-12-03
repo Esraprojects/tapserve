@@ -37,6 +37,7 @@ createdb tapserve
 set -a; . ./.env; set +a
 pnpm db:migrate                     # creates tables, RLS policies and the tapserve_app role
 pnpm db:seed                        # demo owner: demo@tapserve.et / demo-pass-123
+pnpm db:demo-reset                  # (optional) wipe the demo businesses; then db:seed again
 pnpm dev                            # http://localhost:3000
 ```
 

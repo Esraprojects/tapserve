@@ -32,6 +32,13 @@ export const am: Dictionary = {
     code: "ኮድ",
     verify: "አረጋግጥ",
     resend: "አዲስ ኮድ ላክ",
+    tryDemo: "ማሳያውን ይሞክሩ",
+    tryDemoHint: "የናሙና ካፌ እና ሆቴል ይመልከቱ። መመዝገብ አያስፈልግም።",
+    or: "ወይም",
+  },
+  demo: {
+    banner: "የTapserve ማሳያን እየተመለከቱ ነው። ለውጦች በየሌሊቱ ይሰረዛሉ።",
+    signUp: "የራስዎን ንግድ ይፍጠሩ",
   },
   errors: {
     email_taken: "በዚህ ኢሜይል የተከፈተ መለያ አለ።",

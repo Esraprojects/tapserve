@@ -30,6 +30,13 @@ export const en = {
     code: "Code",
     verify: "Verify",
     resend: "Send a new code",
+    tryDemo: "Try the demo",
+    tryDemoHint: "Explore a sample café and hotel. No sign-up needed.",
+    or: "or",
+  },
+  demo: {
+    banner: "You are exploring the Tapserve demo. Changes are reset every night.",
+    signUp: "Create your own business",
   },
   errors: {
     email_taken: "An account with this email already exists.",
