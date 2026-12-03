@@ -66,3 +66,24 @@ be added without touching the core.
 - Room nights are charged by the night audit (once per branch and day) and at check-out; a night
   is never charged twice (unique index on booking and night). Check-out needs a zero balance.
 - Check-in needs the guest's ID type and number; foreign guests register with a passport.
+
+## Working offline
+
+Staff keep selling when the internet drops; everything reaches the server once it is back.
+
+- **Screens.** The service worker (`apps/web/public/sw.js`) keeps the last good copy of every work
+  screen (dashboard, new order, tables, orders, kitchen, hotel, housekeeping). Right after sign-in the
+  app asks it to save all of them, with the code files each needs, so even a screen never opened
+  on that device works offline. Caches are cleared on log-out; public receipts are never cached.
+- **Outbox.** Orders and sales taken offline go into an IndexedDB outbox on the device
+  (`components/pos/outbox.ts`). One sender per tab sends them on reconnect, when the tab returns
+  and every 30 seconds, from whichever screen is open. A bar on every screen shows the offline
+  state, how many are waiting, and anything that needs a person.
+- **Paid offline.** At the counter the cashier can take payment offline (cash, mobile money with its
+  transaction number, bank transfer). The sale is sent with the total the screen showed.
+- **No double charges.** Each order carries a device-made `clientUuid`, so a re-send never makes a
+  second order; billing is idempotent and the bill row lock means two devices sending the same sale
+  at once pay it only once (`settleOfflineSale`, covered by `tests/offline.test.ts`).
+- **When the server disagrees.** If prices changed meanwhile, nothing is charged: the order is saved
+  and the cashier sees the old and new total and chooses to charge the new one. Other refusals (no
+  open shift, table taken) keep the sale on the device with the reason and the next step.
